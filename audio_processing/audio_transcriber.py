@@ -1,4 +1,5 @@
 
+import json
 from pathlib import Path
 
 from faster_whisper import WhisperModel
@@ -9,6 +10,7 @@ from audio_processing.audio_validator import validate_audio_file
 def transcribe_audio(file_path):
     """
     Convert an audio file into text using faster-whisper.
+    Save the transcript in TXT and JSON formats.
     """
 
     # Step 1: Validate the input audio
@@ -34,7 +36,7 @@ def transcribe_audio(file_path):
         vad_filter=True
     )
 
-    # Step 4: Collect recognized text
+    # Step 4: Collect transcript segments
     transcript_segments = []
 
     for segment in segments:
@@ -44,28 +46,59 @@ def transcribe_audio(file_path):
             "text": segment.text.strip()
         })
 
-    # Step 5: Combine all segments
+    # Step 5: Combine segment text into a full transcript
     full_transcript = " ".join(
         segment["text"] for segment in transcript_segments
     )
 
-    # Step 6: Save transcript
+    # Step 6: Prepare structured transcription data
+    transcription_data = {
+        "filename": input_path.name,
+        "language": info.language,
+        "language_probability": round(
+            info.language_probability, 4
+        ),
+        "model": "faster-whisper-base",
+        "number_of_segments": len(transcript_segments),
+        "transcript": full_transcript,
+        "segments": transcript_segments
+    }
+
+    # Step 7: Create output directory
     output_dir = Path("outputs/transcripts")
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    output_file = output_dir / f"{input_path.stem}_transcript.txt"
+    # Step 8: Generate output filenames
+    output_stem = input_path.stem
 
-    with open(output_file, "w", encoding="utf-8") as file:
+    txt_file = output_dir / f"{output_stem}_transcript.txt"
+    json_file = output_dir / f"{output_stem}_transcript.json"
+
+    # Step 9: Save plain text transcript
+    with open(txt_file, "w", encoding="utf-8") as file:
         file.write(full_transcript)
 
-    # Step 7: Return results
+    # Step 10: Save structured JSON transcript
+    with open(json_file, "w", encoding="utf-8") as file:
+        json.dump(
+            transcription_data,
+            file,
+            indent=4,
+            ensure_ascii=False
+        )
+
+    # Step 11: Return results
     return {
         "filename": input_path.name,
         "language": info.language,
-        "language_probability": round(info.language_probability, 4),
+        "language_probability": round(
+            info.language_probability, 4
+        ),
         "transcript": full_transcript,
         "segments": transcript_segments,
-        "output_file": str(output_file)
+        "number_of_segments": len(transcript_segments),
+        "txt_file": str(txt_file),
+        "json_file": str(json_file)
     }
 
 
@@ -83,6 +116,7 @@ if __name__ == "__main__":
 
         print("Filename:", result["filename"])
         print("Language:", result["language"])
+
         print(
             "Language Probability:",
             result["language_probability"]
@@ -91,10 +125,13 @@ if __name__ == "__main__":
         print("\nTranscript:")
         print(result["transcript"])
 
-        print("\nTranscript saved at:")
-        print(result["output_file"])
+        print("\nNumber of segments:", result["number_of_segments"])
 
-        print("\nNumber of segments:", len(result["segments"]))
+        print("\nTranscript saved at:")
+        print(result["txt_file"])
+
+        print("\nStructured JSON saved at:")
+        print(result["json_file"])
 
     except (
         ValueError,
@@ -102,4 +139,5 @@ if __name__ == "__main__":
         RuntimeError,
         OSError
     ) as error:
+
         print("\nTranscription Error:", error)
